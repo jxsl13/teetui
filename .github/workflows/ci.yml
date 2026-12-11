@@ -46,7 +46,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: 1.26.x
+          go-version-file: go.mod
           cache: true
 
       - name: Vet
@@ -114,7 +114,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: 1.26.x
+          go-version-file: go.mod
           cache: true
 
       # (b) no gofmt drift.
@@ -221,14 +221,17 @@ jobs:
           # that network (the runner host has no go and cannot resolve the
           # service-name DNS). The repo is bind-mounted so the container's go
           # builds the gated tests from source.
+          go_version="$(awk '$1 == "go" { print $2; exit }' go.mod)"
+          test -n "$go_version"
           docker run --rm --network "${COMPOSE_PROJECT}_default" \
             -v "$PWD":/src -w /src \
             -e TW_E2E=1 \
             -e TW_E2E_DDNET_06=ddnet:8303 \
             -e TW_E2E_DDNET_07=ddnet:8303 \
             -e TW_E2E_VANILLA_07=teeworlds7:8303 \
-            golang:1.26 \
-            go test -tags e2e -count=1 -timeout 10m ./e2e/... -v
+            -e GOTOOLCHAIN=local \
+            "golang:${go_version}" \
+            sh -ec 'go version; exec go test -tags e2e -count=1 -timeout 10m ./e2e/... -v'
       - name: Teardown
         if: always()
         run: docker compose -p "$COMPOSE_PROJECT" -f e2e/docker-compose.yml down
@@ -245,7 +248,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
-          go-version: 1.26.x
+          go-version-file: go.mod
           cache: true
       - name: GoReleaser build (snapshot, CGO_ENABLED=0)
         uses: goreleaser/goreleaser-action@v7
